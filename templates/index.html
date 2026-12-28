@@ -1,0 +1,135 @@
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#{{ name }}"/></svg>
+{%- endmacro %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>PixelLab · Image Processing Studio</title>
+  <link rel="icon" href="{{ url_for('static', filename='mark.svg') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='studio.css') }}">
+  <link rel="preload" as="image" href="{{ url_for('static', filename='coastal-drive.png') }}">
+</head>
+<body>
+  {% include "icons.html" %}
+  <header class="bar">
+    <div class="shell bar-inner">
+      <h1><img src="{{ url_for('static', filename='mark.svg') }}" alt="" width="34" height="34">PixelLab</h1>
+      <div class="actions">
+        <button id="guide-btn" class="plain" aria-label="Quick guide">{{ icon('book') }}<span>Quick guide</span></button>
+        <i class="divider"></i>
+        <input id="file" type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" hidden>
+        <button id="upload-btn" class="outlined">{{ icon('upload') }}<span>Upload<span class="wide"> image</span></span></button>
+        <a id="download-link" class="dark button" download="result.png" aria-label="Download result" aria-disabled="true">{{ icon('download') }}<span>Download<span class="wide"> result</span></span></a>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell workspace">
+    <section class="preview" aria-label="Image comparison">
+      <div class="toolbar">
+        <div class="filename">
+          {{ icon('photo') }}<strong id="filename">coastal-drive.png</strong><span class="badge" id="sample">Sample</span>
+        </div>
+        <div class="tools">
+          <button id="undo-btn" class="plain square" aria-label="Undo" title="Undo (Ctrl+Z)" disabled>{{ icon('undo') }}</button>
+          <button id="redo-btn" class="plain square" aria-label="Redo" title="Redo (Ctrl+Y)" disabled>{{ icon('redo') }}</button>
+          <i class="divider"></i>
+          <button id="reset-btn" class="plain" aria-label="Reset to original" title="Reset to original" disabled>{{ icon('reset') }}<span>Reset</span></button>
+          <button id="compare-btn" class="outlined compact" aria-label="Compare with a slider" disabled>{{ icon('compare') }}Compare</button>
+        </div>
+      </div>
+      <div class="pair">
+        {% for key, title in [('original', 'Original'), ('result', 'Result')] %}
+        <article class="card panel" id="{{ key }}-card">
+          <div class="card-top">
+            <h2>{{ title }}</h2>
+            {% if key == 'result' %}<span id="applied" class="badge applied" hidden></span>{% endif %}
+            <button class="plain square expand" data-open="{{ key }}" title="Expand {{ title | lower }}" aria-label="Expand {{ title | lower }}">{{ icon('expand') }}</button>
+          </div>
+          <div class="picture">
+            <img id="{{ key }}-img" alt="{{ title }}" draggable="false" {% if key=='original' %}src="{{ url_for('static', filename='coastal-drive.png') }}"{% endif %}>
+            <div class="loader" {% if key == 'original' %}hidden{% endif %}><b></b><span>Processing…</span></div>
+          </div>
+          <div class="meta" id="{{ key }}-meta"></div>
+          <div class="chart">
+            <div class="chart-title">{{ icon('histogram') }} Histogram <span class="legend" id="{{ key }}-legend"></span></div>
+            <canvas id="{{ key }}-chart" width="1024" height="180" aria-label="{{ title }} intensity histogram, dark to light"></canvas>
+          </div>
+        </article>
+        {% endfor %}
+      </div>
+    </section>
+
+    <aside class="panel filters">
+      <h2>{{ icon('sliders') }} Filters</h2>
+      <div class="filter-grid">
+        {% for key, label, goal, operations in groups %}
+          <button class="tile" type="button" data-group="{{ loop.index0 }}"
+                  title="{{ goal }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">
+            {{ icon(key) }}{{ label }}
+          </button>
+        {% endfor %}
+      </div>
+      <div class="settings">
+        <div id="method-box" hidden>
+          <label for="method">Method</label>
+          <select id="method"></select>
+        </div>
+        <div id="controls"></div>
+        <button class="outlined compact" id="pick-btn" hidden>Pick object and background</button>
+        <p id="goal"></p>
+      </div>
+      <div class="apply-box">
+        <label class="toggle" title="Use the current result as input for the next filter">
+          {{ icon('layers') }} Stack filters
+          <input type="checkbox" id="stack" role="switch" aria-describedby="stack-info">
+          <span id="stack-info" hidden>When on, the next filter is applied to the current result.</span>
+        </label>
+        <button class="primary" id="apply-btn" disabled>{{ icon('wand') }}<span>Apply filter</span></button>
+      </div>
+    </aside>
+  </main>
+
+  <dialog id="guide" aria-labelledby="guide-title">
+    <div class="dialog-title"><h2 id="guide-title">Quick guide</h2><button class="plain square close" aria-label="Close">{{ icon('close') }}</button></div>
+    <ol>
+      <li><strong>Choose an image</strong><p>Upload or drop a JPG or PNG, or try the sample. The sample opens with Grayscale already applied.</p></li>
+      <li><strong>Choose a filter</strong><p>Adjust the settings and press Apply filter. Turn on Stack filters to edit the latest result instead of the original.</p></li>
+      <li><strong>Check the difference</strong><p>Drag the divider in Compare. A histogram shows how many pixels have each intensity, from dark on the left to light on the right.</p></li>
+      <li><strong>Save your work</strong><p>Download result saves a full-size PNG. Undo and redo move through your edits. Reset returns to the original.</p></li>
+    </ol>
+    <button class="outlined" id="restore-sample">{{ icon('photo') }} Load sample image</button>
+  </dialog>
+
+  <dialog id="viewer" aria-labelledby="viewer-title">
+    <div class="dialog-title">
+      <h2 id="viewer-title">Compare</h2>
+      <button class="plain square close" aria-label="Close">{{ icon('close') }}</button>
+    </div>
+    <p id="pick-hint" hidden>Click the object, then the background to provide color samples.</p>
+    <div class="stage">
+      <img id="view-image" alt="Expanded view" draggable="false">
+      <div id="split" hidden>
+        <img id="overlay" alt="Original" draggable="false">
+        <span class="view-label left">Original</span><span class="view-label right">Result</span>
+        <span class="handle">{{ icon('drag') }}</span>
+        <input id="wipe" type="range" min="0" max="100" value="50" aria-label="Comparison divider">
+      </div>
+      <div id="points" hidden>
+        <span class="marker" id="obj-mark">1</span><span class="marker" id="bg-mark">2</span>
+      </div>
+    </div>
+    <div id="pick-tools" hidden>
+      <button class="outlined" data-spot="obj">1 · Object</button>
+      <button class="outlined" data-spot="bg">2 · Background</button>
+      <button class="dark" id="done-btn">Done</button>
+    </div>
+  </dialog>
+  <div id="drop" hidden>{{ icon('upload') }}Drop a JPG or PNG here</div>
+  <div class="toast" role="status" hidden></div>
+  <script id="catalog" type="application/json">{{ {'groups':groups, 'methods':methods} | tojson }}</script>
+  <script src="{{ url_for('static', filename='studio.js') }}"></script>
+</body>
+</html>
